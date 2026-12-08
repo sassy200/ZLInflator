@@ -34,14 +34,19 @@ jobs:
       - name: Show Xcode version
         run: xcodebuild -version
 
-      - name: Make sure the AUv3 format is enabled (older Pamplejuce-based plugins)
+      - name: Make sure the AUv3 format is enabled (any project style)
         run: |
-          if grep -Eq '^[[:space:]]*set\(FORMATS[^)]*\)' CMakeLists.txt; then
-            sed -E -i '' 's/^([[:space:]]*)set\(FORMATS[^)]*\)/\1set(FORMATS AUv3 Standalone)/' CMakeLists.txt
-            echo "Patched FORMATS line:"; grep -n 'set(FORMATS' CMakeLists.txt
-          else
-            echo "No hard-coded FORMATS line; using ZL_JUCE_FORMATS"
-          fi
+          # Rewrites hard-coded format lists in the project's own CMake files
+          # (set(FORMATS ...) or a FORMATS line inside juce_add_plugin) so only
+          # AUv3 + Standalone are built. Lists that use a variable are left alone.
+          FILES=$(find . -name CMakeLists.txt -not -path './JUCE/*' -not -path './build-ios/*' \
+                    -not -path '*/modules/*' -not -path '*/libs/*' -not -path '*/lib/*' -not -path '*/external/*')
+          for F in $FILES; do
+            perl -0pi -e 's/set\(\s*FORMATS\b[^)\$]*\)/set(FORMATS AUv3 Standalone)/g' "$F"
+            perl -pi -e 's/^(\s*)FORMATS\s+(?![^\n]*\$\{)[^\n#)]*/$1FORMATS AUv3 Standalone /' "$F"
+          done
+          echo "Format lines now:"
+          grep -n -E 'FORMATS' $FILES || echo "(no FORMATS lines found)"
 
       - name: Patch older JUCE for the macOS 15 SDK
         run: |
